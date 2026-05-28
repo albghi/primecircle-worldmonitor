@@ -284,6 +284,13 @@ function sebufApiPlugin(): Plugin {
       leadsServerMod, leadsHandlerMod,
       scenarioServerMod, scenarioHandlerMod,
       shippingV2ServerMod, shippingV2HandlerMod,
+      forecastServerMod, forecastHandlerMod,
+      healthServerMod, healthHandlerMod,
+      imageryServerMod, imageryHandlerMod,
+      radiationServerMod, radiationHandlerMod,
+      sanctionsServerMod, sanctionsHandlerMod,
+      thermalServerMod, thermalHandlerMod,
+      webcamServerMod, webcamHandlerMod,
     ] = await Promise.all([
         import('./server/router'),
         import('./server/cors'),
@@ -340,6 +347,20 @@ function sebufApiPlugin(): Plugin {
         import('./server/worldmonitor/scenario/v1/handler'),
         import('./src/generated/server/worldmonitor/shipping/v2/service_server'),
         import('./server/worldmonitor/shipping/v2/handler'),
+        import('./src/generated/server/worldmonitor/forecast/v1/service_server'),
+        import('./server/worldmonitor/forecast/v1/handler'),
+        import('./src/generated/server/worldmonitor/health/v1/service_server'),
+        import('./server/worldmonitor/health/v1/handler'),
+        import('./src/generated/server/worldmonitor/imagery/v1/service_server'),
+        import('./server/worldmonitor/imagery/v1/handler'),
+        import('./src/generated/server/worldmonitor/radiation/v1/service_server'),
+        import('./server/worldmonitor/radiation/v1/handler'),
+        import('./src/generated/server/worldmonitor/sanctions/v1/service_server'),
+        import('./server/worldmonitor/sanctions/v1/handler'),
+        import('./src/generated/server/worldmonitor/thermal/v1/service_server'),
+        import('./server/worldmonitor/thermal/v1/handler'),
+        import('./src/generated/server/worldmonitor/webcam/v1/service_server'),
+        import('./server/worldmonitor/webcam/v1/handler'),
       ]);
 
     const serverOptions = { onError: errorMod.mapErrorToResponse };
@@ -370,6 +391,13 @@ function sebufApiPlugin(): Plugin {
       ...leadsServerMod.createLeadsServiceRoutes(leadsHandlerMod.leadsHandler, serverOptions),
       ...scenarioServerMod.createScenarioServiceRoutes(scenarioHandlerMod.scenarioHandler, serverOptions),
       ...shippingV2ServerMod.createShippingV2ServiceRoutes(shippingV2HandlerMod.shippingV2Handler, serverOptions),
+      ...forecastServerMod.createForecastServiceRoutes(forecastHandlerMod.forecastHandler, serverOptions),
+      ...healthServerMod.createHealthServiceRoutes(healthHandlerMod.healthHandler, serverOptions),
+      ...imageryServerMod.createImageryServiceRoutes(imageryHandlerMod.imageryHandler, serverOptions),
+      ...radiationServerMod.createRadiationServiceRoutes(radiationHandlerMod.radiationHandler, serverOptions),
+      ...sanctionsServerMod.createSanctionsServiceRoutes(sanctionsHandlerMod.sanctionsHandler, serverOptions),
+      ...thermalServerMod.createThermalServiceRoutes(thermalHandlerMod.thermalHandler, serverOptions),
+      ...webcamServerMod.createWebcamServiceRoutes(webcamHandlerMod.webcamHandler, serverOptions),
     ];
     cachedCorsMod = corsMod;
     return routerMod.createRouter(allRoutes);
