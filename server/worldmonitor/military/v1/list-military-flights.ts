@@ -209,7 +209,12 @@ export async function listMilitaryFlights(
       async () => {
         const isSidecar = (process.env.LOCAL_API_MODE || '').includes('sidecar');
         const relayBase = isSidecar ? null : getRelayBaseUrl();
-        const baseUrl = isSidecar ? 'https://opensky-network.org/api/states/all' : relayBase ? relayBase + '/opensky' : null;
+        // Self-hosted mode: no relay and no sidecar flag → fall back to OpenSky directly
+        // (anonymous access, rate-limited but usable for self-hosted instances)
+        const isSelfHosted = !relayBase && !isSidecar;
+        const baseUrl = (isSidecar || isSelfHosted)
+          ? 'https://opensky-network.org/api/states/all'
+          : relayBase + '/opensky';
 
         if (!baseUrl) return null;
 

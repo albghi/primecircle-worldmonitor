@@ -637,6 +637,12 @@ export class MapContainer {
     }
   }
 
+  public setWhaleTransactions(points: Array<{ id: string; lat: number; lon: number; asset: string; amountUsd: number; signal: string }>): void {
+    if (this.useDeckGL) {
+      this.deckGLMap?.setWhaleTransactions(points);
+    }
+  }
+
   public setNewsLocations(data: NewsLocationMarker[]): void {
     this.cachedNewsLocations = data;
     if (this.useGlobe) { this.globeMap?.setNewsLocations(data); return; }

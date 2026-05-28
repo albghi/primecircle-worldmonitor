@@ -79,7 +79,7 @@ export class ChatAnalystPanel extends Panel {
     super({
       id: 'chat-analyst',
       title: 'WM Analyst',
-      premium: 'locked',
+      
       defaultRowSpan: 2,
       infoTooltip: t('components.chatAnalyst.infoTooltip'),
     });

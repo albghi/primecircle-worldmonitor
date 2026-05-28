@@ -139,7 +139,7 @@ import { ingestHeadlines } from '@/services/trending-keywords';
 import type { ListFeedDigestResponse } from '@/generated/client/worldmonitor/news/v1/service_client';
 import type { GetSectorSummaryResponse, ListMarketQuotesResponse, ListCommodityQuotesResponse } from '@/generated/client/worldmonitor/market/v1/service_client';
 import type { SectorValuation } from '@/components/MarketPanel';
-import { mountCommunityWidget } from '@/components/CommunityWidget';
+// import { mountCommunityWidget } from '@/components/CommunityWidget'; // Self-hosted: disabled
 import { ResearchServiceClient } from '@/generated/client/worldmonitor/research/v1/service_client';
 import {
   MarketPanel,
@@ -155,6 +155,7 @@ import {
   PredictionPanel,
   MonitorPanel,
   InsightsPanel,
+  WhalePanel,
   CIIPanel,
   InternetDisruptionsPanel,
   StrategicPosturePanel,
@@ -206,6 +207,7 @@ import { getTopActiveGeoHubs } from '@/services/geo-activity';
 import { getTopActiveHubs } from '@/services/tech-activity';
 import type { GeoHubsPanel } from '@/components/GeoHubsPanel';
 import type { TechHubsPanel } from '@/components/TechHubsPanel';
+import { fetchWhaleTransactions } from '@/services/whale';
 
 const PROTO_TO_CLIENT_LEVEL: Record<ProtoThreatLevel, ClientThreatLevel> = {
   THREAT_LEVEL_UNSPECIFIED: 'info',
@@ -729,6 +731,11 @@ export class DataLoaderManager implements AppModule {
         case 'resilienceScore':
           await this.loadResilienceRanking();
           break;
+        case 'whaleBtc':
+        case 'whaleEth':
+        case 'whaleSol':
+          await this.loadWhaleData();
+          break;
       }
     } finally {
       this.ctx.inFlight.delete(layer);
@@ -1214,7 +1221,7 @@ export class DataLoaderManager implements AppModule {
 
     this.ctx.allNews = collectedNews;
     this.ctx.initialLoadComplete = true;
-    mountCommunityWidget();
+    // mountCommunityWidget(); // Self-hosted: Discord widget disabled
 
     this.ctx.map?.updateHotspotActivity(this.ctx.allNews);
 
@@ -1622,6 +1629,11 @@ export class DataLoaderManager implements AppModule {
       this.ctx.statusPanel?.updateApi('CoinGecko', { status: 'error' });
     }
 
+    // ── Whale tracking (BTC / ETH / SOL on-chain) ──────────────────────────
+    if (this.ctx.mapLayers.whaleBtc || this.ctx.mapLayers.whaleEth || this.ctx.mapLayers.whaleSol) {
+      void this.loadWhaleData();
+    }
+
     const cryptoHeatmapPanel = this.ctx.panels['crypto-heatmap'] as CryptoHeatmapPanel | undefined;
     const defiPanel = this.ctx.panels['defi-tokens'] as DefiTokensPanel | undefined;
     const aiPanel = this.ctx.panels['ai-tokens'] as AiTokensPanel | undefined;
@@ -1868,14 +1880,11 @@ export class DataLoaderManager implements AppModule {
     this.ctx.inFlight.add('marketImplications');
     try {
       const data = await fetchMarketImplications(getActiveFrameworkForPanel('market-implications')?.id ?? '');
-      if (!data) {
+      if (!data || data.cards.length === 0) {
         this.callPanel('market-implications', 'showUnavailable');
         return;
       }
-      if (data.degraded || data.cards.length === 0) {
-        this.callPanel('market-implications', 'showUnavailable');
-        return;
-      }
+      // Show cards even if degraded (e.g. self-hosted static fallback)
       this.callPanel('market-implications', 'renderImplications', data, 'live');
     } catch {
       this.callPanel('market-implications', 'showUnavailable');
@@ -2430,6 +2439,47 @@ export class DataLoaderManager implements AppModule {
       this.ctx.statusPanel?.updateFeed('Cyber Threats', { status: 'error', errorMessage: String(error) });
       this.ctx.statusPanel?.updateApi('Cyber Threats API', { status: 'error' });
       dataFreshness.recordError('cyber_threats', String(error));
+    }
+  }
+
+  // ── Whale tracking ──────────────────────────────────────────────────────────
+
+  async loadWhaleData(): Promise<void> {
+    const whalePanel = this.ctx.panels['whale'] as WhalePanel | undefined;
+    try {
+      const assets: Array<'BTC' | 'ETH' | 'SOL'> = [];
+      if (this.ctx.mapLayers.whaleBtc) assets.push('BTC');
+      if (this.ctx.mapLayers.whaleEth) assets.push('ETH');
+      if (this.ctx.mapLayers.whaleSol) assets.push('SOL');
+      if (assets.length === 0) return;
+
+      const data = await fetchWhaleTransactions(assets);
+
+      // Feed panel
+      if (whalePanel) {
+        void whalePanel.fetchData();
+      }
+
+      // Map layer — place dots at exchange geolocations
+      const mapPoints = data.transactions
+        .filter(tx => tx.lat != null && tx.lon != null && tx.lat !== 0 && tx.lon !== 0)
+        .map(tx => ({
+          id:        tx.id,
+          lat:       tx.lat!,
+          lon:       tx.lon!,
+          asset:     tx.asset,
+          amountUsd: tx.amountUsd,
+          signal:    tx.signal,
+        }));
+
+      this.ctx.map?.setWhaleTransactions?.(mapPoints);
+
+      this.ctx.statusPanel?.updateApi('Whale Alert', {
+        status: data.transactions.length > 0 ? 'ok' : 'error',
+      });
+    } catch (err) {
+      console.warn('[DataLoader] Whale data load failed:', err);
+      this.ctx.statusPanel?.updateApi('Whale Alert', { status: 'error' });
     }
   }
 

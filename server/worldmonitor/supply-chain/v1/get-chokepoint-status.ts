@@ -275,16 +275,13 @@ async function fetchChokepointData(): Promise<ChokepointFetchResult> {
   const warnings = navResult.warnings || [];
   const disruptions: AisDisruption[] = vesselResult.snapshot?.disruptions || [];
 
-  // Treat a missing compact summary as upstream-unavailable so the outer
-  // cachedFetchJson caches NEG_SENTINEL (120s neg TTL) rather than pinning a
-  // healthy-but-zero response for the full REDIS_CACHE_TTL (5min). Before this
-  // gate, a single Redis read timeout silently published 13 zero-state
-  // chokepoints to supply_chain:chokepoints:v4 and the panel stayed empty
-  // until that cache expired. See docs/plans/chokepoint-rpc-payload-split.md.
-  const upstreamUnavailable = transitSummariesMissing
-    || (navFailed && vesselFailed)
-    || (navFailed && disruptions.length === 0)
-    || (vesselFailed && warnings.length === 0);
+  // In self-hosted / no-Railway mode, transit summaries are always missing but
+  // nav warnings (NGA free API) and the hardcoded threat-level data are still
+  // useful. Only treat as fully unavailable when we have NO dynamic data from
+  // any source and transit summaries are also missing.
+  const hasAnyDynamicData = warnings.length > 0 || disruptions.length > 0;
+  const upstreamUnavailable = !hasAnyDynamicData
+    && (navFailed && vesselFailed);
   const warningsByChokepoint = groupWarningsByChokepoint(warnings);
   const disruptionsByChokepoint = groupDisruptionsByChokepoint(disruptions);
   const threatConfigFresh = isThreatConfigFresh();
@@ -380,7 +377,12 @@ export async function getChokepointStatus(
       REDIS_CACHE_TTL,
       async () => {
         const { chokepoints, upstreamUnavailable } = await fetchChokepointData();
-        if (upstreamUnavailable) return null;
+        // In self-hosted mode (no Upstash Redis), AIS data is unavailable but the
+        // static threat-level config is still useful — return it with the flag set.
+        // In production (Redis configured), return null so cachedFetchJson writes a
+        // NEG_SENTINEL and prevents stale zero-state data from being cached.
+        const isSelfHosted = !process.env.UPSTASH_REDIS_REST_URL;
+        if (upstreamUnavailable && !isSelfHosted) return null;
         // recordCount reflects the count of chokepoints with REAL upstream data
         // (not the canonical shape size — always 13). Lets api/health.js
         // distinguish 13/13 healthy from partial (e.g., 10/13) via the
@@ -396,7 +398,9 @@ export async function getChokepointStatus(
           fetchedAt: new Date().toISOString(),
           upstreamUnavailable: upstreamUnavailable || partialCoverage,
         };
-        setCachedJson('seed-meta:supply_chain:chokepoints', { fetchedAt: Date.now(), recordCount: coveredCount }, 604800).catch(() => {});
+        if (!upstreamUnavailable) {
+          setCachedJson('seed-meta:supply_chain:chokepoints', { fetchedAt: Date.now(), recordCount: coveredCount }, 604800).catch(() => {});
+        }
         return response;
       },
     );

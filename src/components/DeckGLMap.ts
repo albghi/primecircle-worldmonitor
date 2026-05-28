@@ -484,6 +484,7 @@ export class DeckGLMap {
   private aptGroupsLayerFailed = false;
   private satelliteImageryLayerFailed = false;
   private iranEvents: IranEvent[] = [];
+  private whaleTransactions: Array<{ id: string; lat: number; lon: number; asset: string; amountUsd: number; signal: string }> = [];
   private aisDisruptions: AisDisruptionEvent[] = [];
   private aisDensity: AisDensityZone[] = [];
   private liveTankers: Array<{ mmsi: string; lat: number; lon: number; speed: number; shipType: number; name: string }> = [];
@@ -1733,6 +1734,22 @@ export class DeckGLMap {
       layers.push(this.createIranEventsLayer(filteredIranEvents));
       layers.push(this.createGhostLayer('iran-events-layer', filteredIranEvents, d => [d.longitude, d.latitude], { radiusMinPixels: 12 }));
     }
+
+    // Whale tracking layers (BTC / ETH / SOL on-chain large transactions)
+    const whaleVisible = (mapLayers.whaleBtc || mapLayers.whaleEth || mapLayers.whaleSol) && this.whaleTransactions.length > 0;
+    if (whaleVisible) {
+      const filtered = this.whaleTransactions.filter(tx => {
+        if (tx.asset === 'BTC' && !mapLayers.whaleBtc) return false;
+        if (tx.asset === 'ETH' && !mapLayers.whaleEth) return false;
+        if (tx.asset === 'SOL' && !mapLayers.whaleSol) return false;
+        return true;
+      });
+      if (filtered.length > 0) {
+        layers.push(this.createWhaleLayer(filtered));
+        layers.push(this.createGhostLayer('whale-layer', filtered, d => [d.lon, d.lat], { radiusMinPixels: 14 }));
+      }
+    }
+    layers.push(this.createEmptyGhost('whale-layer'));
 
     // Weather alerts layer
     if (mapLayers.weather && filteredWeatherAlerts.length > 0) {
@@ -5050,7 +5067,7 @@ export class DeckGLMap {
     toggles.className = 'layer-toggles deckgl-layer-toggles';
 
     const layerDefs = getLayersForVariant((SITE_VARIANT || 'full') as MapVariant, 'flat');
-    const premiumUnlocked = hasPremiumAccess(getAuthState());
+    // Self-hosted: premium unlocked — skip premium check
     const layerConfig = layerDefs.map(def => ({
       key: def.key,
       label: resolveLayerLabel(def, t),
@@ -5066,23 +5083,16 @@ export class DeckGLMap {
       </div>
       <input type="text" class="layer-search" placeholder="${t('components.deckgl.layerSearch')}" autocomplete="off" spellcheck="false" />
       <div class="toggle-list" style="max-height: 32vh; overflow-y: auto; scrollbar-width: thin;">
-        ${layerConfig.map(({ key, label, icon, premium }) => {
-          const isLocked = premium === 'locked' && !premiumUnlocked;
-          const isEnhanced = premium === 'enhanced' && !premiumUnlocked;
-          return `
-          <label class="layer-toggle${isLocked ? ' layer-toggle-locked' : ''}" data-layer="${key}">
-            <input type="checkbox" ${this.state.layers[key as keyof MapLayers] ? 'checked' : ''}${isLocked ? ' disabled' : ''}>
+        ${layerConfig.map(({ key, label, icon }) => `
+          <label class="layer-toggle" data-layer="${key}">
+            <input type="checkbox" ${this.state.layers[key as keyof MapLayers] ? 'checked' : ''}>
             <span class="toggle-icon">${icon}</span>
-            <span class="toggle-label">${label}${isLocked ? ' \uD83D\uDD12' : ''}${isEnhanced ? ' <span class="layer-pro-badge">PRO</span>' : ''}</span>
-          </label>`;
-        }).join('')}
+            <span class="toggle-label">${label}</span>
+          </label>`).join('')}
       </div>
     `;
 
-    const authorBadge = document.createElement('div');
-    authorBadge.className = 'map-author-badge';
-    authorBadge.textContent = '© Elie Habib · Someone™';
-    toggles.appendChild(authorBadge);
+    // author badge removed
 
     this.container.appendChild(toggles);
 
@@ -6094,6 +6104,47 @@ export class DeckGLMap {
   public setIranEvents(events: IranEvent[]): void {
     this.iranEvents = events;
     this.render();
+  }
+
+  public setWhaleTransactions(points: Array<{ id: string; lat: number; lon: number; asset: string; amountUsd: number; signal: string }>): void {
+    this.whaleTransactions = points;
+    this.render();
+  }
+
+  private createWhaleLayer(
+    data: Array<{ id: string; lat: number; lon: number; asset: string; amountUsd: number; signal: string }>,
+  ): ScatterplotLayer {
+    const ASSET_RGB: Record<string, [number, number, number]> = {
+      BTC: [247, 147, 26],   // #f7931a
+      ETH: [98,  126, 234],  // #627eea
+      SOL: [153, 69,  255],  // #9945ff
+      USDT:[38,  161, 123],  // #26a17b
+      USDC:[39,  117, 202],  // #2775ca
+    };
+    const maxUsd = Math.max(...data.map(d => d.amountUsd), 1);
+    return new ScatterplotLayer({
+      id: 'whale-layer',
+      data,
+      getPosition: (d: { lat: number; lon: number }) => [d.lon, d.lat],
+      getRadius: (d: { amountUsd: number }) => Math.max(60_000, Math.sqrt(d.amountUsd / maxUsd) * 400_000),
+      getFillColor: (d: { asset: string; signal: string }): [number, number, number, number] => {
+        const rgb = ASSET_RGB[d.asset] ?? [200, 200, 200];
+        const alpha = d.signal === 'sell_pressure' ? 220 : d.signal === 'accumulation' ? 200 : 160;
+        return [...rgb, alpha] as [number, number, number, number];
+      },
+      getLineColor: (d: { signal: string }): [number, number, number, number] => {
+        if (d.signal === 'accumulation')  return [46, 204, 113, 255];
+        if (d.signal === 'sell_pressure') return [231, 76, 60, 255];
+        return [200, 200, 200, 180];
+      },
+      lineWidthMinPixels: 2,
+      stroked: true,
+      filled: true,
+      pickable: true,
+      radiusUnits: 'meters',
+      radiusMinPixels: 6,
+      radiusMaxPixels: 40,
+    });
   }
 
   public setAisData(disruptions: AisDisruptionEvent[], density: AisDensityZone[]): void {

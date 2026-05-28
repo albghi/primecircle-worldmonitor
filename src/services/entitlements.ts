@@ -153,9 +153,9 @@ export function hasFeature(flag: keyof EntitlementState['features']): boolean {
 /**
  * Check whether the user's tier meets or exceeds the given minimum.
  */
-export function hasTier(minTier: number): boolean {
-  if (currentState === null) return false;
-  return currentState.features.tier >= minTier;
+export function hasTier(_minTier: number): boolean {
+  // Self-hosted: always highest tier
+  return true;
 }
 
 /**

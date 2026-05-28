@@ -79,7 +79,7 @@ import { PanelLayoutManager } from '@/app/panel-layout';
 import { DataLoaderManager } from '@/app/data-loader';
 import { EventHandlerManager } from '@/app/event-handlers';
 import { resolveUserRegion, resolvePreciseUserCoordinates, type PreciseCoordinates } from '@/utils/user-location';
-import { showProBanner } from '@/components/ProBanner';
+// import { showProBanner } from '@/components/ProBanner'; // Self-hosted: disabled
 import { initAuthState, subscribeAuthState } from '@/services/auth-state';
 import { install as installCloudPrefsSync, onSignIn as cloudPrefsSignIn, onSignOut as cloudPrefsSignOut } from '@/utils/cloud-prefs-sync';
 import { getConvexClient, getConvexApi, waitForConvexAuth } from '@/services/convex-client';
@@ -627,6 +627,39 @@ export class App {
 
       console.log('[App] Loaded panel settings from storage:', Object.entries(panelSettings).filter(([_, v]) => !v.enabled).map(([k]) => k));
 
+      // Self-healing: if the user ended up with fewer than 3 enabled panels
+      // (e.g. accidentally disabled everything from settings), restore variant
+      // defaults so the app doesn't show a blank page.
+      const enabledCount = Object.values(panelSettings).filter(v => v.enabled).length;
+      if (enabledCount < 3) {
+        console.warn('[App] Fewer than 3 panels enabled — restoring variant defaults');
+        const variantDefaults = new Set(VARIANT_DEFAULTS[SITE_VARIANT] ?? []);
+        for (const key of Object.keys(ALL_PANELS)) {
+          const config = getEffectivePanelConfig(key, SITE_VARIANT);
+          panelSettings[key] = { ...config, enabled: variantDefaults.has(key) && config.enabled };
+        }
+        // Clear the saved panel order too so layout regenerates cleanly
+        localStorage.removeItem(PANEL_ORDER_KEY);
+        localStorage.removeItem(PANEL_ORDER_KEY + '-bottom-set');
+        saveToStorage(STORAGE_KEYS.panels, panelSettings);
+      }
+
+      // One-time migration: disable panels that require external APIs not available
+      // in self-hosted mode (thinktanks, polymarket, stock-analysis, stock-backtest).
+      const DISABLE_UNAVAILABLE_PANELS_KEY = 'wm-disable-unavailable-v1';
+      if (!localStorage.getItem(DISABLE_UNAVAILABLE_PANELS_KEY)) {
+        const panelsToDisable = ['thinktanks', 'polymarket', 'stock-analysis', 'stock-backtest'];
+        let changed = false;
+        for (const key of panelsToDisable) {
+          if (panelSettings[key]?.enabled) {
+            panelSettings[key] = { ...panelSettings[key]!, enabled: false };
+            changed = true;
+          }
+        }
+        if (changed) saveToStorage(STORAGE_KEYS.panels, panelSettings);
+        localStorage.setItem(DISABLE_UNAVAILABLE_PANELS_KEY, 'done');
+      }
+
       // One-time migration: reorder panels for existing users (v1.9 panel layout)
       const PANEL_ORDER_MIGRATION_KEY = 'worldmonitor-panel-order-v1.9';
       if (!localStorage.getItem(PANEL_ORDER_MIGRATION_KEY)) {
@@ -1137,7 +1170,7 @@ export class App {
     // init() is async so the dynamic MapContainer import can resolve before
     // downstream code (e.g. mobileGeoCoords→state.map.setCenter) reads ctx.map.
     await this.panelLayout.init();
-    showProBanner(this.state.container);
+    // showProBanner(this.state.container); // Self-hosted: PRO banner disabled
     this.updateConnectivityUi();
     window.addEventListener('online', this.handleConnectivityChange);
     window.addEventListener('offline', this.handleConnectivityChange);

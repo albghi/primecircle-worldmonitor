@@ -180,12 +180,16 @@ type YahooSummaryDetailResponse = {
 async function fetchPayoutRatio(symbol: string): Promise<number | undefined> {
   try {
     await yahooGate();
-    const url = `https://query1.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(symbol)}?modules=summaryDetail`;
-    const response = await fetch(url, {
-      headers: { 'User-Agent': CHROME_UA },
-      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-    });
-    if (!response.ok) return undefined;
+    let response: Response | null = null;
+    for (const host of ['query1.finance.yahoo.com', 'query2.finance.yahoo.com']) {
+      const url = `https://${host}/v10/finance/quoteSummary/${encodeURIComponent(symbol)}?modules=summaryDetail`;
+      try {
+        const r = await fetch(url, { headers: { 'User-Agent': CHROME_UA }, signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
+        if (r.status === 429) { await new Promise(res => setTimeout(res, 400)); continue; }
+        if (r.ok) { response = r; break; }
+      } catch { continue; }
+    }
+    if (!response) return undefined;
     const data = await response.json() as YahooSummaryDetailResponse;
     const raw = data.quoteSummary?.result?.[0]?.summaryDetail?.payoutRatio?.raw;
     if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) return undefined;
@@ -477,14 +481,29 @@ function uniqueRounded(values: number[]): number[] {
 
 export async function fetchYahooHistory(symbol: string): Promise<{ candles: Candle[]; currency: string } | null> {
   await yahooGate();
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=6mo&interval=1d&includePrePost=false&events=div,splits`;
-  const response = await fetch(url, {
-    headers: { 'User-Agent': CHROME_UA },
-    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-  });
-  if (!response.ok) return null;
 
-  const data = await response.json() as YahooChartResponse;
+  // Try query1 first, fall back to query2 on 429
+  let data: YahooChartResponse | null = null;
+  for (const host of ['query1.finance.yahoo.com', 'query2.finance.yahoo.com']) {
+    const url = `https://${host}/v8/finance/chart/${encodeURIComponent(symbol)}?range=6mo&interval=1d&includePrePost=false&events=div,splits`;
+    try {
+      const response = await fetch(url, {
+        headers: { 'User-Agent': CHROME_UA },
+        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      });
+      if (response.status === 429) {
+        await new Promise(r => setTimeout(r, 500));
+        continue;
+      }
+      if (!response.ok) continue;
+      data = await response.json() as YahooChartResponse;
+      break;
+    } catch {
+      continue;
+    }
+  }
+  if (!data) return null;
+
   const result = data.chart?.result?.[0];
   const quote = result?.indicators?.quote?.[0];
   const timestamps = result?.timestamp ?? [];
@@ -534,12 +553,16 @@ export async function fetchYahooAnalystData(symbol: string): Promise<AnalystData
   try {
     await yahooGate();
     const modules = 'recommendationTrend,financialData,upgradeDowngradeHistory';
-    const url = `https://query1.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(symbol)}?modules=${modules}`;
-    const response = await fetch(url, {
-      headers: { 'User-Agent': CHROME_UA },
-      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-    });
-    if (!response.ok) return EMPTY_ANALYST_DATA;
+    let response: Response | null = null;
+    for (const host of ['query1.finance.yahoo.com', 'query2.finance.yahoo.com']) {
+      const url = `https://${host}/v10/finance/quoteSummary/${encodeURIComponent(symbol)}?modules=${modules}`;
+      try {
+        const r = await fetch(url, { headers: { 'User-Agent': CHROME_UA }, signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
+        if (r.status === 429) { await new Promise(res => setTimeout(res, 400)); continue; }
+        if (r.ok) { response = r; break; }
+      } catch { continue; }
+    }
+    if (!response) return EMPTY_ANALYST_DATA;
 
     const data = await response.json() as YahooQuoteSummaryResponse;
     const result = data.quoteSummary?.result?.[0];

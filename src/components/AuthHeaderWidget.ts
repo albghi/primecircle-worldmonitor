@@ -1,16 +1,14 @@
 import { subscribeAuthState, type AuthSession } from '@/services/auth-state';
-import { mountUserButton, openSignIn, openSignUp } from '@/services/clerk';
+import { mountUserButton } from '@/services/clerk';
 import { t } from '@/services/i18n';
 
 export class AuthHeaderWidget {
   private container: HTMLElement;
   private unsubscribeAuth: (() => void) | null = null;
   private unmountUserButton: (() => void) | null = null;
-  private onSignInClick?: () => void;
   private onSettingsClick?: () => void;
 
-  constructor(onSignInClick?: () => void, onSettingsClick?: () => void) {
-    this.onSignInClick = onSignInClick;
+  constructor(_onSignInClick?: () => void, onSettingsClick?: () => void) {
     this.onSettingsClick = onSettingsClick;
     this.container = document.createElement('div');
     this.container.className = 'auth-header-widget';
@@ -50,20 +48,8 @@ export class AuthHeaderWidget {
   }
 
   private renderSignedOut(): void {
-    const signInBtn = document.createElement('button');
-    signInBtn.className = 'auth-signin-btn';
-    signInBtn.textContent = t('auth.signIn');
-    signInBtn.addEventListener('click', () => {
-      if (this.onSignInClick) this.onSignInClick();
-      else openSignIn();
-    });
-    this.container.appendChild(signInBtn);
-
-    const signUpLink = document.createElement('button');
-    signUpLink.className = 'auth-signup-link';
-    signUpLink.textContent = t('auth.createAccount');
-    signUpLink.addEventListener('click', () => openSignUp());
-    this.container.appendChild(signUpLink);
+    // Self-hosted: no sign-in or sign-up buttons needed
+    this.container.innerHTML = '';
   }
 
   private renderSignedIn(): void {

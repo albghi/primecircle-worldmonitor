@@ -5,7 +5,6 @@ import { h, replaceChildren, safeHtml as sanitizeHtmlFragment } from '../utils/d
 import { safeHtmlToString, type SafeHtml } from '@/utils/sanitize';
 import { trackPanelResized } from '@/services/analytics';
 import { getAiFlowSettings } from '@/services/ai-flow-settings';
-import { getSecretState } from '@/services/runtime-config';
 import { PanelGateReason } from '@/services/panel-gating';
 
 export type PanelSeverity = 'critical' | 'high' | 'medium' | 'low' | 'none';
@@ -301,10 +300,8 @@ export class Panel {
       headerLeft.appendChild(this.newBadgeEl);
     }
 
-    if (options.premium && !getSecretState('WORLDMONITOR_API_KEY').present) {
-      const proBadge = h('span', { className: 'panel-pro-badge' }, t('premium.pro'));
-      headerLeft.appendChild(proBadge);
-    }
+    // Self-hosted: PRO badges suppressed — all features unlocked
+    // if (options.premium && !getSecretState('WORLDMONITOR_API_KEY').present) { ... }
 
     this.header.appendChild(headerLeft);
 

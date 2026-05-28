@@ -130,6 +130,9 @@ const layers = {
   renewableInstallations: false,
   tradeRoutes: false,
   iranAttacks: false,
+  whaleBtc: false,
+  whaleEth: false,
+  whaleSol: false,
 
   ciiChoropleth: false,
   resilienceScore: false,

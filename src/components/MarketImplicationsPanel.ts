@@ -72,7 +72,7 @@ export class MarketImplicationsPanel extends Panel {
       id: 'market-implications',
       title: t('components.marketImplications.title'),
       infoTooltip: t('components.marketImplications.infoTooltip'),
-      premium: 'locked',
+      
     });
     this.fwSelector = new FrameworkSelector({ panelId: 'market-implications', isPremium: hasPremiumAccess(), panel: this, note: t('components.marketImplications.appliesToNext') });
     this.header.appendChild(this.fwSelector.el);
@@ -103,7 +103,7 @@ export class MarketImplicationsPanel extends Panel {
   }
 
   public renderImplications(data: MarketImplicationsData, source: 'live' | 'cached' = 'live'): void {
-    if (data.degraded || data.cards.length === 0) {
+    if (data.cards.length === 0) {
       this.showUnavailable();
       return;
     }

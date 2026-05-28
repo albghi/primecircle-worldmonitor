@@ -67,6 +67,9 @@ export const DEFAULT_MAP_LAYERS: MapLayers = {
   satellites: false,
 
   iranAttacks: false,
+  whaleBtc: false,
+  whaleEth: false,
+  whaleSol: false,
   conflicts: false,
   bases: false,
   hotspots: false,
@@ -140,6 +143,9 @@ export const MOBILE_DEFAULT_MAP_LAYERS: MapLayers = {
   satellites: false,
 
   iranAttacks: false,
+  whaleBtc: false,
+  whaleEth: false,
+  whaleSol: false,
   conflicts: false,
   bases: false,
   hotspots: false,

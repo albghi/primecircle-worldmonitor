@@ -398,6 +398,12 @@ canvas,
   opacity: 1;
 }
 
+/* Hide the "WORLD" active-variant label — it duplicates the logo text */
+.variant-option[data-variant="full"].active .variant-label {
+  max-width: 0 !important;
+  opacity: 0 !important;
+}
+
 .logo {
   font-weight: bold;
   font-size: 14px;
@@ -12490,7 +12496,7 @@ a.prediction-link:hover {
     display: none !important;
   }
 
-  /* Mobile: show "World Monitor" instead of "MONITOR" */
+  /* Mobile: show "Prime Circle World Monitor" instead of full logo */
   .logo {
     display: none;
   }

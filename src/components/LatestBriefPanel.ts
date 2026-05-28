@@ -111,7 +111,7 @@ export class LatestBriefPanel extends Panel {
       // headline, or greeting leaks through DOM attributes on the
       // locked state — the base renders a generic "Upgrade to Pro"
       // card without touching our `content` element.
-      premium: 'locked',
+
     });
 
     this.renderLoading();

@@ -667,6 +667,10 @@ export interface MapLayers {
   tradeRoutes: boolean;
   // Iran attacks layer
   iranAttacks: boolean;
+  // On-chain whale tracking layers
+  whaleBtc: boolean;
+  whaleEth: boolean;
+  whaleSol: boolean;
   // GPS/GNSS interference layer
   gpsJamming: boolean;
   // Satellite orbital tracking + imagery footprints

@@ -13,8 +13,14 @@ import { validateUserApiKey } from './user-api-key';
  * Returns true when the caller has a valid API key OR a PRO bearer token.
  * Used by handlers where the RPC endpoint is public but certain fields
  * (e.g. framework/systemAppend) should only be honored for premium callers.
+ *
+ * Self-hosted bypass: when no Clerk or Convex auth infrastructure is configured
+ * (CLERK_SECRET_KEY and CONVEX_URL both absent), all callers are treated as PRO.
  */
+const _selfHosted = !process.env.CLERK_SECRET_KEY && !process.env.CONVEX_URL;
+
 export async function isCallerPremium(request: Request): Promise<boolean> {
+  if (_selfHosted) return true;
   // Internal-MCP context: trusted markers are set by the gateway AFTER an
   // HMAC verification on `X-WM-MCP-Internal` succeeds. Inbound copies of
   // these headers are stripped at the gateway entry (defense-in-depth) so

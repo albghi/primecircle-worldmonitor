@@ -234,6 +234,36 @@ export async function fetchSectors(): Promise<GetSectorSummaryResponse> {
 
 let lastSuccessfulCrypto: CryptoData[] = [];
 
+// ── CoinGecko direct fallback (self-hosted: no backend needed) ──────────────
+const COINGECKO_IDS = [
+  'bitcoin', 'ethereum', 'solana', 'binancecoin', 'ripple',
+  'cardano', 'avalanche-2', 'polkadot', 'chainlink', 'uniswap',
+  'dogecoin', 'shiba-inu', 'litecoin', 'tron', 'the-open-network',
+  'near', 'internet-computer', 'aptos', 'sui', 'injective-protocol',
+];
+
+async function fetchCryptoFromCoinGecko(): Promise<CryptoData[]> {
+  try {
+    const url = `https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=${COINGECKO_IDS.join(',')}&order=market_cap_desc&per_page=20&page=1&sparkline=true&price_change_percentage=24h`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (!res.ok) return [];
+    const data = await res.json() as Array<{
+      id: string; name: string; symbol: string;
+      current_price: number; price_change_percentage_24h: number;
+      sparkline_in_7d?: { price: number[] };
+    }>;
+    return data.map(c => ({
+      name:      c.name,
+      symbol:    c.symbol.toUpperCase(),
+      price:     c.current_price,
+      change:    c.price_change_percentage_24h ?? 0,
+      sparkline: c.sparkline_in_7d?.price?.slice(-24),
+    })).filter(c => c.price > 0);
+  } catch {
+    return [];
+  }
+}
+
 export async function fetchCrypto(): Promise<CryptoData[]> {
   const hydrated = getHydratedData('cryptoQuotes') as ListCryptoQuotesResponse | undefined;
   if (hydrated?.quotes?.length) {
@@ -243,7 +273,10 @@ export async function fetchCrypto(): Promise<CryptoData[]> {
 
   const resp = await cryptoBreaker.execute(async () => {
     return client.listCryptoQuotes({ ids: [] }); // empty = all defaults
-  }, emptyCryptoFallback);
+  }, emptyCryptoFallback, {
+    // Do not cache empty responses — always retry the server (CoinGecko may be available)
+    shouldCache: (r: ListCryptoQuotesResponse) => r.quotes.length > 0,
+  });
 
   const results = resp.quotes
     .map(toCryptoData)
@@ -252,6 +285,15 @@ export async function fetchCrypto(): Promise<CryptoData[]> {
   if (results.length > 0) {
     lastSuccessfulCrypto = results;
     return results;
+  }
+
+  // Backend unavailable — fall back to direct CoinGecko API (free, no key needed)
+  if (lastSuccessfulCrypto.length === 0) {
+    const cgData = await fetchCryptoFromCoinGecko();
+    if (cgData.length > 0) {
+      lastSuccessfulCrypto = cgData;
+      return cgData;
+    }
   }
 
   return lastSuccessfulCrypto;
